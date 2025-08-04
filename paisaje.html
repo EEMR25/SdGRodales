@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Mapa con estilos desde GeoJSON y control de capas</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <style>
+    #map { height: 100vh; }
+
+    .legend {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      z-index: 1000;
+      color: white;
+      background: rgba(0, 0, 0, 0.5);
+      padding: 10px;
+      line-height: 1.4;
+      font-size: 13px;
+      border-radius: 6px;
+      max-width: 220px;
+    }
+
+    .legend i {
+      width: 18px;
+      height: 18px;
+      float: left;
+      margin-right: 8px;
+      opacity: 0.9;
+      display: inline-block;
+      vertical-align: middle;
+      background-size: contain;
+    }
+
+    @media (max-width: 768px) {
+      .legend {
+        max-width: 140px;
+        font-size: 12px;
+        bottom: 15px;
+        left: 10px;
+      }
+
+      .legend i {
+        width: 14px;
+        height: 14px;
+        margin-right: 6px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="map"></div>
+
+  <div class="legend" id="legend">
+    <strong>Leyenda</strong><br>
+    <i style="background: #b3de69;"></i> Bosque heterogéneo<br>
+    <i style="background: #33a02c;"></i> Encino<br>
+    <i style="background: #80b1d3;"></i> Pino<br>
+    <i style="background: #fb8072;"></i> Pirul<br>
+    <i style="background: #ffffb3;"></i> Eucalipto<br>
+    <i style="background: #bebada;"></i> Casuarina<br>
+    <i style="background: #bc80bd;"></i> Cedro blanco<br>
+    <i style="background: repeating-linear-gradient(45deg, white, white 2px, transparent 2px, transparent 6px); border: 1px solid #ccc;"></i> Abierto con sotobosque de matorral<br>
+    <i style="background: repeating-linear-gradient(45deg, white, white 1px, transparent 1px, transparent 6px); border: 1px solid #ccc;"></i> Abierto con sotobosque de matorral-pastizal<br>
+    <hr style="none: 1px solid #ccc;">
+    <i style="border: 2px solid #ff2400; background: none;"></i> Microcuenca<br>
+  </div>
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.pattern"></script>
+
+  <script>
+    const map = L.map('map').setView([19.54761, -99.11280], 13);
+
+    L.control.scale({
+      metric: true,       // Muestra metros y kilómetros
+      imperial: false,    // No muestra millas/pies
+      position: 'bottomright' // Puedes cambiarlo a 'bottomright', 'topleft', etc.
+    }).addTo(map);
+
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    const estilosPorCategoria = {
+      "Bosque heterogeneo": { color: "#b3de69", fill: "solido" },
+      "Bosque heterogeneo abierto con sotobosque de matorral": { color: "#b3de69", fill: "denso" },
+      "Bosque heterogeneo abierto en pastizal": { color: "#b3de69", fill: "ligero" },
+      "Encino": { color: "#33a02c", fill: "solido" },
+      "Encino abierto con sotobosque de matorral-pastizal": { color: "#33a02c", fill: "denso" },
+      "Pirul": { color: "#fb8072", fill: "solido" },
+      "Pirul abierto con sotobosque de matorral-pastizal": { color: "#fb8072", fill: "denso" },
+      "Pirul abierto con sotobosque de matorral": { color: "#fb8072", fill: "ligero" },
+      "Eucalipto": { color: "#ffffb3", fill: "solido" },
+      "Eucalipto abierto con sotobosque de matorral": { color: "#ffffb3", fill: "denso" },
+      "Eucalipto abierto con sotobosque de matorral-pastizal": { color: "#ffffb3", fill: "ligero" },
+      "Casuarina": { color: "#bebada", fill: "solido" },
+      "Cedro blanco": { color: "#bc80bd", fill: "solido" },
+      "Pino": { color: "#80b1d3", fill: "solido" }
+    };
+
+    const patronesGenerados = new Map();
+
+    function crearPatronAchurado(tipo, colorBase) {
+      const key = tipo + colorBase;
+      if (patronesGenerados.has(key)) return patronesGenerados.get(key);
+
+      let config = {
+        color: colorBase,
+        background: colorBase,
+        angle: 45
+      };
+
+      if (tipo === "denso") {
+        config.weight = 5;
+        config.space = 1;
+      } else if (tipo === "ligero") {
+        config.weight = 1;
+        config.space = 1;
+      }
+
+      const patron = new L.StripePattern(config).addTo(map);
+      patronesGenerados.set(key, patron);
+      return patron;
+    }
+
+    function estiloPorCategoriaAvanzado(feature) {
+      const cat = feature.properties.cat || "otro";
+      const estilo = estilosPorCategoria[cat];
+
+      let color = "#cccccc";
+      let fillColor = null;
+      let fillPattern = null;
+      let fillOpacity = 0.4;
+
+      if (estilo) {
+        color = estilo.color;
+        if (estilo.fill === "denso" || estilo.fill === "ligero") {
+          fillPattern = crearPatronAchurado(estilo.fill, estilo.color);
+          fillOpacity = 1.0;
+        } else {
+          fillColor = estilo.color;
+          fillOpacity = 0.8;
+        }
+      } else {
+        fillColor = "#cccccc";
+        fillOpacity = 0.4;
+      }
+
+      return {
+        color: color,
+        weight: 1,
+        opacity: 0.9,
+        fillColor: fillColor,
+        fillPattern: fillPattern,
+        fillOpacity: fillOpacity
+      };
+    }
+
+    let esc, mc, p94, p19, urb19, urb94;
+
+    Promise.all([
+      fetch('esc_interm.geojson').then(res => res.json()),
+      fetch('mc.geojson').then(res => res.json()),
+      fetch('p94.geojson').then(res => res.json()),
+      fetch('p19.geojson').then(res => res.json()),
+      fetch('urb19.geojson').then(res => res.json()),
+      fetch('urb94.geojson').then(res => res.json())
+    ]).then(([dataLineas, dataMc, dataP94, dataP19, dataurb19, dataurb94]) => {
+
+      urb19 = L.geoJSON(dataurb19, {
+       style: feature => ({
+          color: '#A64CA6',
+          weight: 2,
+          fill: false,
+          fillOpacity: 0
+        })
+      }).addTo(map);
+
+      urb94 = L.geoJSON(dataurb94, {
+       style: feature => ({
+          color: '#A64CA6',
+          weight: 2,
+          fill: false,
+          fillOpacity: 0
+        })
+      }).addTo(map);
+
+      esc = L.geoJSON(dataLineas, {
+        style: feature => ({
+          color: feature.properties.color || '#00bcd4',
+          weight: feature.properties.grosor || 1,
+          opacity: 0.9
+        })
+      }).addTo(map);
+
+      mc = L.geoJSON(dataMc, {
+        style: feature => ({
+          color: '#ff2400',
+          weight: 1,
+          fill: false,
+          fillOpacity: 0
+        })
+      }).addTo(map);
+
+      p94 = L.geoJSON(dataP94, {
+        style: estiloPorCategoriaAvanzado,
+        onEachFeature: (feature, layer) => {
+          if (feature.properties.cat) {
+            const popup = L.popup({ closeButton: false, offset: [0, -10] }).setContent(`${feature.properties.cat}`);
+
+            layer.on('mouseover', function (e) {
+              popup.setLatLng(e.latlng).openOn(map);
+            });
+
+            layer.on('mouseout', function () {
+              map.closePopup(popup);
+            });
+          }
+        }
+      }).addTo(map);
+
+      p19 = L.geoJSON(dataP19, {
+        style: estiloPorCategoriaAvanzado,
+        onEachFeature: (feature, layer) => {
+          if (feature.properties.cat) {
+            const popup = L.popup({ closeButton: false, offset: [0, -10] }).setContent(`${feature.properties.cat}`);
+
+            layer.on('mouseover', function (e) {
+              popup.setLatLng(e.latlng).openOn(map);
+            });
+
+            layer.on('mouseout', function () {
+              map.closePopup(popup);
+            });
+          }
+        }
+      }).addTo(map);
+
+
+      const capasOverlay = {
+        "Escorrentías intermitentes": esc,
+        "Microcuencas": mc,
+        "Mosaicos 1994": p94,
+        "Mosaicos 2019": p19,
+        "Frontera urbana 2019": urb19,
+        "Frontera urbana 1994": urb94
+      };
+
+      L.control.layers(null, capasOverlay, { collapsed: false }).addTo(map);
+    }).catch(e => {
+      console.error("Error cargando GeoJSON:", e);
+    });
+  </script>
+</body>
+</html>
